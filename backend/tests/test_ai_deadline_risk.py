@@ -112,9 +112,15 @@ class DeadlineRiskEndpointTests(unittest.TestCase):
     def test_requires_authentication(self):
         app.dependency_overrides.pop(get_current_user)
 
-        response = self.client.post("/api/ai/deadline-risk", json={})
-
-        self.assertIn(response.status_code, (401, 403))
+        requests = (
+            ("/api/ai/deadline-risk", {}),
+            ("/api/ai/parse-task", {"text": "Prepare the presentation"}),
+            ("/api/ai/plan", {}),
+        )
+        for path, body in requests:
+            with self.subTest(path=path):
+                response = self.client.post(path, json=body)
+                self.assertIn(response.status_code, (401, 403))
 
     def test_gemini_failure_is_reported(self):
         self.add_task("Open task", due_date=date.today())
@@ -127,6 +133,51 @@ class DeadlineRiskEndpointTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 502)
         self.assertIn("could not be reached", response.json()["detail"])
+
+    def test_parse_task_endpoint_returns_validated_gemini_result(self):
+        parsed = {
+            "title": "Submit report",
+            "description": "Include the latest numbers.",
+            "priority": "high",
+            "due_date": "2026-12-01",
+        }
+        with patch("app.ai._ask", return_value=json.dumps(parsed)) as ask:
+            response = self.client.post(
+                "/api/ai/parse-task",
+                json={"text": "Submit the report by Tuesday, urgent", "provider": "gemini"},
+            )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["title"], "Submit report")
+        self.assertEqual(response.json()["provider"], "gemini")
+        ask.assert_called_once()
+
+    def test_plan_endpoint_returns_user_task_ids(self):
+        task = self.add_task("Prepare presentation")
+        plan = {
+            "summary": "Start with the presentation.",
+            "plan": [{"task_id": task.id, "reason": "It is your next open task."}],
+        }
+        with patch("app.ai._ask", return_value=json.dumps(plan)) as ask:
+            response = self.client.post(
+                "/api/ai/plan",
+                json={"provider": "gemini"},
+            )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["plan"][0]["task_id"], task.id)
+        self.assertEqual(response.json()["provider"], "gemini")
+        ask.assert_called_once()
+
+    def test_missing_gemini_key_returns_configuration_error(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "", "XAI_API_KEY": ""}):
+            response = self.client.post(
+                "/api/ai/parse-task",
+                json={"text": "Prepare the presentation", "provider": "gemini"},
+            )
+
+        self.assertEqual(response.status_code, 503, response.text)
+        self.assertIn("backend/.env", response.json()["detail"])
 
     def test_rate_limit_is_reported(self):
         self.add_task("Open task", due_date=date.today())

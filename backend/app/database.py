@@ -3,6 +3,7 @@ from pathlib import Path
 import certifi
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 env_path = Path(__file__).resolve().parent.parent / ".env"
@@ -11,12 +12,21 @@ if not os.getenv("DATABASE_URL"):
     load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError("Configure DATABASE_URL in backend/.env")
+
+database_url = make_url(DATABASE_URL)
+connect_args = {}
+if database_url.get_backend_name() == "mysql":
+    connect_args["ssl"] = {"ca": certifi.where()}
+elif database_url.get_backend_name() == "sqlite":
+    connect_args["check_same_thread"] = False
 
 engine = create_engine(
-    DATABASE_URL,
+    database_url,
     pool_pre_ping=True,
     pool_recycle=300,
-    connect_args={"ssl": {"ca": certifi.where()}},
+    connect_args=connect_args,
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

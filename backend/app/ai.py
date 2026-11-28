@@ -73,19 +73,74 @@ def _rate_limit(user_id: int) -> None:
     q.append(now)
 
 
+
 def _http_post(url: str, headers: dict, body: dict) -> dict:
     """The only place that touches the network (easy to replace in tests)."""
     try:
-        r = httpx.post(url, headers=headers, json=body, timeout=TIMEOUT_SECONDS)
-    except httpx.HTTPError:
-        raise HTTPException(status_code=502, detail="The AI service could not be reached.")
+        r = httpx.post(
+            url,
+            headers=headers,
+            json=body,
+            timeout=httpx.Timeout(TIMEOUT_SECONDS),
+        )
+
+    except httpx.TimeoutException as exc:
+        print(
+            f"AI request timeout: {type(exc).__name__}: {exc}"
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="The AI service request timed out. Please try again.",
+        )
+
+    except httpx.RequestError as exc:
+        print(
+            f"AI connection error: {type(exc).__name__}: {exc}"
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="The AI service could not be reached.",
+        )
+
+    except httpx.HTTPError as exc:
+        print(
+            f"AI HTTP error: {type(exc).__name__}: {exc}"
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="An HTTP error occurred while contacting the AI service.",
+        )
+
     if r.status_code in (401, 403):
-        raise HTTPException(status_code=502, detail="The AI provider rejected the API key.")
+        print(f"AI provider authentication error: HTTP {r.status_code}")
+        raise HTTPException(
+            status_code=502,
+            detail="The AI provider rejected the API key.",
+        )
+
     if r.status_code == 429:
-        raise HTTPException(status_code=429, detail="The AI provider rate limit was reached. Try again shortly.")
+        print("AI provider rate limit reached.")
+        raise HTTPException(
+            status_code=429,
+            detail="The AI provider rate limit was reached. Try again shortly.",
+        )
+
     if r.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"The AI provider returned an error ({r.status_code}).")
-    return r.json()
+        print(f"AI provider returned HTTP {r.status_code}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"The AI provider returned an error ({r.status_code}).",
+        )
+
+    try:
+        return r.json()
+    except ValueError as exc:
+        print(f"AI provider returned invalid JSON: {type(exc).__name__}")
+        raise HTTPException(
+            status_code=502,
+            detail="The AI provider returned an invalid response.",
+        )
+
 
 
 def _ask(provider: Provider, prompt: str) -> str:

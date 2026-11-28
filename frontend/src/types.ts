@@ -3,9 +3,14 @@ export type Priority = "low" | "medium" | "high";
 export type Role = "user" | "admin";
 export interface Task {
   id: number; title: string; description: string | null;
+  category_id: number | null;
   status: Status; priority: Priority; due_date: string | null; created_at: string;
 }
-export type TaskInput = Pick<Task, "title" | "description" | "priority" | "due_date"> & { status?: Status };
+export type TaskInput = Pick<Task, "title" | "description" | "priority" | "due_date"> & {
+  status?: Status;
+  category_id?: number | null;
+};
+export interface Category { id: number; name: string; }
 
 /** Admin view: one registered user with their task counts per status. */
 export interface AdminUser {

@@ -1,18 +1,10 @@
-import type { AdminUser, AiDeadlineRisk, AiParsedTask, AiPlan, AiProvider, Role, Status, Task, TaskInput } from "./types";
+import type { AdminUser, AiDeadlineRisk, AiParsedTask, AiPlan, AiProvider, Category, Role, Status, Task, TaskInput } from "./types";
 
 const BASE = import.meta.env.VITE_API_URL ?? "";
 const KEY = "taskly_token";
 
 /** HTTP method the backend uses to update a task (Vaishnavi's API uses PUT; change here if the team switches to PATCH). */
 const UPDATE_METHOD = "PUT";
-
-/**
- * TEMPORARY dev shim: until the JWT login is merged, the task API needs ?user_id=.
- * Set VITE_DEV_USER_ID=2 in .env to test with the seed user. REMOVE once the backend reads the user from the token.
- */
-const DEV_USER_ID = import.meta.env.VITE_DEV_USER_ID as string | undefined;
-const withDevUser = (path: string) =>
-  DEV_USER_ID && path.startsWith("/api/tasks") ? `${path}${path.includes("?") ? "&" : "?"}user_id=${DEV_USER_ID}` : path;
 
 export const tokenStore = {
   get: () => localStorage.getItem(KEY),
@@ -36,7 +28,7 @@ export const normRole = (r: unknown): Role => (String(r ?? "").toLowerCase() ===
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const fromApiTask = (t: any): Task => ({
-  id: t.id, title: t.title, description: t.description ?? null,
+  id: t.id, title: t.title, description: t.description ?? null, category_id: t.category_id ?? null,
   status: normStatus(t.status),
   priority: ["low", "medium", "high"].includes(String(t.priority).toLowerCase()) ? String(t.priority).toLowerCase() as Task["priority"] : "medium",
   due_date: t.due_date ?? null,
@@ -46,7 +38,7 @@ const toApiBody = (t: Partial<TaskInput>) => ({ ...t, ...(t.status ? { status: S
 
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = tokenStore.get();
-  const res = await fetch(BASE + withDevUser(path), {
+  const res = await fetch(BASE + path, {
     ...init,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers },
   });
@@ -74,6 +66,10 @@ export const api = {
   adminLogin: (email: string, password: string) => jsonLogin("/api/auth/admin/login", email, password),
   /** Who the token belongs to; the role here comes from the server, not from the browser. */
   me: () => req<{ id: number; name: string; email: string; role: string }>("/api/auth/me"),
+
+  listCategories: () => req<Category[]>("/api/categories"),
+  createCategory: (name: string) =>
+    req<Category>("/api/categories", { method: "POST", body: JSON.stringify({ name }) }),
 
   listTasks: async (p: { status?: string; q?: string; sort?: string } = {}) => {
     const qs = new URLSearchParams();
