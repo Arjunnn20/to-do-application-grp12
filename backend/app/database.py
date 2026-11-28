@@ -21,7 +21,7 @@ if DATABASE_URL.startswith("postgres://"):
 database_url = make_url(DATABASE_URL)
 connect_args = {}
 if database_url.get_backend_name() == "mysql":
-    connect_args["ssl"] = {"ca": certifi.where()}git status
+    connect_args["ssl"] = {"ca": certifi.where()}
 elif database_url.get_backend_name() == "sqlite":
     connect_args["check_same_thread"] = False
 
