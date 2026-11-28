@@ -15,10 +15,13 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     raise RuntimeError("Configure DATABASE_URL in backend/.env")
 
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
 database_url = make_url(DATABASE_URL)
 connect_args = {}
 if database_url.get_backend_name() == "mysql":
-    connect_args["ssl"] = {"ca": certifi.where()}
+    connect_args["ssl"] = {"ca": certifi.where()}git status
 elif database_url.get_backend_name() == "sqlite":
     connect_args["check_same_thread"] = False
 
